@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: deski
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: MONGODB_URI
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: APP_URL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_SESSION_SECRET
+        sync: false
+      - key: TELEGRAM_PERSONAL_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_PERSONAL_WEBHOOK_SECRET
+        sync: false
