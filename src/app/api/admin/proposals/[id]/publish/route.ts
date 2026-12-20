@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { adminFromRequest } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
 import { AuditEvent, Inquiry, Proposal } from "@/lib/models";
@@ -16,9 +16,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   proposal.publicationStatus = "published";
   proposal.publishedAt = new Date();
   proposal.approvedBy = "admin";
-  await proposal.save();
-  await Inquiry.updateOne({ _id: proposal.inquiryId }, { status: "published", publishedProposalId: proposal._id });
-  await AuditEvent.create({ actor: "admin", action: "publish_proposal", target: id });
-  await notifyAdmins(`Proposal ${id} published by admin.`);
+  await Promise.all([
+    proposal.save(),
+    Inquiry.updateOne({ _id: proposal.inquiryId }, { status: "published", publishedProposalId: proposal._id }),
+    AuditEvent.create({ actor: "admin", action: "publish_proposal", target: id }),
+  ]);
+  after(() => notifyAdmins(`Proposal ${id} published by admin.`));
   return NextResponse.json({ ok: true });
 }

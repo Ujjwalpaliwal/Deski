@@ -8,12 +8,26 @@ export async function getAdminSession(): Promise<boolean> {
   return verifyAdminToken(jar.get(ADMIN_COOKIE)?.value);
 }
 
-export async function setAdminCookie() {
+function shouldUseSecureCookie(request?: Request): boolean {
+  if (process.env.NODE_ENV !== "production") return false;
+  if (!request) return true;
+  const proto = request.headers.get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0].trim() === "https";
+  try {
+    const url = new URL(request.url);
+    const isLocal = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    return url.protocol === "https:" || !isLocal;
+  } catch {
+    return true;
+  }
+}
+
+export async function setAdminCookie(request?: Request) {
   const jar = await cookies();
   jar.set(ADMIN_COOKIE, createAdminToken(), {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: shouldUseSecureCookie(request),
     path: "/",
     maxAge: 7 * 24 * 60 * 60,
   });

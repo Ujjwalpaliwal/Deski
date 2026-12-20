@@ -40,40 +40,40 @@ export type CompanySettings = {
   terms: string[];
 };
 
-export const SETTINGS_MIGRATION_VERSION = 3;
+export const SETTINGS_MIGRATION_VERSION = 5;
 
 export const DEFAULT_SETTINGS: CompanySettings = {
   migrationVersion: SETTINGS_MIGRATION_VERSION,
   company: {
-    name: "Deski",
-    contactEmail: "proposals@deski.example",
+    name: "deski",
+    contactEmail: "ujjwalpaliwal35@gmail.com",
     contactPhone: "",
     website: "",
     address: "",
   },
   pricing: {
     currency: "INR",
-    companyMinimum: 2000,
+    companyMinimum: 1000,
     maxAutonomousAmount: 50000,
     categories: {
-      static_website: { min: 2000, max: 3000, perModule: 400 },
-      dynamic_website: { min: 8000, max: 18000, perModule: 1500 },
-      ecommerce: { min: 25000, max: 80000, perModule: 4000 },
-      custom_integration: { min: 15000, max: 50000, perModule: 5000 },
-      other: { min: 5000, max: 20000, perModule: 2000 },
+      static_website: { min: 1000, max: 6000, perModule: 500 },
+      dynamic_website: { min: 6000, max: 26000, perModule: 1500 },
+      ecommerce: { min: 10000, max: 80000, perModule: 3000 },
+      custom_integration: { min: 10000, max: 80000, perModule: 3000 },
+      other: { min: 6000, max: 26000, perModule: 1500 },
     },
-    complexityMultipliers: { low: 1, medium: 1.35, high: 1.8, very_high: 2.4 },
+    complexityMultipliers: { low: 1, medium: 1.15, high: 1.35, very_high: 1.6 },
   },
   timeline: {
     baseDays: {
-      static_website: 7,
-      dynamic_website: 21,
-      ecommerce: 45,
-      custom_integration: 30,
-      other: 14,
+      static_website: 5,
+      dynamic_website: 14,
+      ecommerce: 28,
+      custom_integration: 21,
+      other: 12,
     },
-    complexityExtraDays: { low: 0, medium: 7, high: 21, very_high: 35 },
-    daysPerModule: 2,
+    complexityExtraDays: { low: 0, medium: 5, high: 12, very_high: 21 },
+    daysPerModule: 1.5,
     maxComplexityForAutonomy: "high",
   },
   autonomy: {
@@ -86,7 +86,7 @@ export const DEFAULT_SETTINGS: CompanySettings = {
   },
   terms: [
     "This proposal is indicative and does not constitute a binding contract.",
-    "Final scope, commercial terms and delivery dates are confirmed only in a signed agreement.",
-    "Intellectual property, payment schedule and change-request handling will be agreed separately.",
+    "Base build pricing covers core scope. Extra technologies or third-party services (domain, paid hosting, database, email/SMS/WhatsApp APIs, payment gateways, AI APIs) are billed separately at fixed/actual rates.",
+    "Final scope, commercial terms, and delivery dates are confirmed only in a signed agreement.",
   ],
 };

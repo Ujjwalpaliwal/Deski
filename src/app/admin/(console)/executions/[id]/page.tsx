@@ -1,6 +1,8 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { PageHeader, StatusPill } from "@/components/ui";
 
 type Stage = {
@@ -26,38 +28,111 @@ type Execution = {
 
 export default function ExecutionDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const router = useRouter();
   const [execution, setExecution] = useState<Execution | null>(null);
   const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function deleteRun() {
+    if (!window.confirm("Delete this execution record permanently?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/executions/${id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const d = await response.json().catch(() => ({}));
+        setError(d.error || "Unable to delete execution.");
+        return;
+      }
+      router.push("/admin/executions");
+      router.refresh();
+    } catch {
+      setError("Network error while deleting execution.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/admin/executions/${id}`, { cache: "no-store" });
+      const d = await response.json();
+      if (!response.ok) setError(d.error || "Execution not found.");
+      else setExecution(d.execution);
+    } catch {
+      setError("Unable to load execution.");
+    }
+  }, [id]);
 
   useEffect(() => {
-    fetch(`/api/admin/executions/${id}`).then((r) => r.json()).then((d) => setExecution(d.execution)).catch(() => undefined);
-  }, [id]);
+    void load();
+  }, [load]);
 
   async function retry() {
     setBusy(true);
-    await fetch(`/api/admin/executions/${id}/retry`, { method: "POST" });
-    setBusy(false);
+    setMessage("");
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/executions/${id}/retry`, { method: "POST" });
+      const d = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(d.error || "Unable to retry execution.");
+        return;
+      }
+      setMessage("Retry queued. Refreshing status…");
+      await load();
+      setTimeout(() => void load(), 2500);
+    } catch {
+      setError("Network error while queuing retry.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  if (!execution) return <div className="card">Loading execution…</div>;
+  if (error && !execution) {
+    return (
+      <div className="card">
+        <p className="form-error">{error}</p>
+        <Link className="button ghost" href="/admin/executions">← Back to executions</Link>
+      </div>
+    );
+  }
+  if (!execution) {
+    return (
+      <div className="card">
+        <span className="skeleton" style={{ width: 200, height: 20, marginBottom: 12 }} />
+        <br />
+        <span className="skeleton" style={{ width: "100%", height: 90 }} />
+      </div>
+    );
+  }
 
   return (
-    <div>
+    <div className="fade-up">
       <PageHeader
         eyebrow="Execution detail"
-        title={id.slice(-10)}
+        title={`#${id.slice(-6).toUpperCase()}`}
         description="Stage-by-stage record of the agent run, including model output and decisions."
         actions={
           <>
+            <Link className="button ghost" href="/admin/executions">← All runs</Link>
             <StatusPill value={execution.executionStatus} />
+            <button className="button ghost" onClick={() => void load()}>Refresh ↻</button>
             {execution.executionStatus === "failed" && (
               <button className="button" disabled={busy} onClick={() => void retry()}>
                 {busy ? "Retrying…" : "Retry execution ↻"}
               </button>
             )}
+            <button className="button danger ghost" disabled={busy} onClick={() => void deleteRun()}>
+              Delete run
+            </button>
           </>
         }
       />
+
+      {message && <p className="notice mb-4">{message}</p>}
+      {error && <p className="form-error mb-4">{error}</p>}
 
       <section className="card">
         <dl className="kv">

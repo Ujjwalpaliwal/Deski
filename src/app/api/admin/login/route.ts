@@ -13,6 +13,6 @@ export async function POST(request: Request) {
   if (!verifyAdminPassword(body.password || "")) {
     return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
   }
-  await setAdminCookie();
+  await setAdminCookie(request);
   return NextResponse.json({ ok: true });
 }

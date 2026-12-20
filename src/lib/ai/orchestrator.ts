@@ -16,7 +16,7 @@ import { calculateTimeline } from "@/lib/engines/timeline";
 import { decidePublication } from "@/lib/engines/decision";
 import { renderProposalHtml } from "@/lib/proposal/render";
 import { getSettings } from "@/lib/settings";
-import { notifyAdmins, telegramSend } from "@/lib/telegram";
+import { notifyAdmins, notifyAdminsWithProposal, telegramSend } from "@/lib/telegram";
 import { MAX_EXECUTION_RETRIES, PROMPT_VERSION, STALE_PROCESSING_MS } from "@/lib/env";
 
 type InquiryDoc = {
@@ -49,10 +49,10 @@ type ProposalDoc = {
 };
 
 const ANALYSIS_SYSTEM =
-  "You extract software project requirements. Return JSON only. Distinguish client-provided facts from inferences. Never invent prices or legal terms. Map category to static_website, dynamic_website, ecommerce, custom_integration, or other. If a deadline or budget was not provided, mark present=false.";
+  "You extract software project requirements as JSON only. Distinguish client facts from inferences. Be practical and grounded: do NOT inflate complexity for ordinary websites, portfolios, landing pages, or small CRUD apps — use 'low' for simple sites, 'medium' for standard full-stack/admin apps, and reserve 'high'/'very_high' for genuinely complex multi-service systems. Keep modules focused (typically 2-6 core modules). Parse Indian rupee budgets accurately (e.g. '10k' = 10000, '₹15,000' = 15000, '1.5 lakh' = 150000). Map category to static_website, dynamic_website, ecommerce, custom_integration, or other. If budget or deadline was not provided, mark present=false.";
 
 const PROPOSAL_SYSTEM =
-  "Write a professional proposal as JSON. Do not include prices, legal terms, or delivery guarantees. Use the provided analysis. Be concise.";
+  "Write a clear, simple, practical software project proposal as JSON for an Indian client. Follow our standard INR pricing bands strictly: static/simple websites ₹1,000–₹6,000, web apps ₹6,000–₹26,000, full applications/ecommerce/integrations ₹10,000–₹80,000 (client overpaying above the band is totally fine — never inflate prices just because they have more budget). Respect the client's stated budget and stay inside the provided target INR range; if tight, prioritize MVP and move extras to Phase 2. Always include practical deploymentNotes (low-cost hosting like Vercel/Netlify/Render/Hostinger/MongoDB Atlas, domain, SSL) and a simple costBreakdown in INR (₹) separating one-time build items from fixed/estimated add-on costs for any extra technologies (domain, hosting, SMS/WhatsApp/email/AI APIs, payment gateway). Avoid legalese, jargon, and rigid delivery guarantees.";
 
 function redactPersonalData(value: string, inquiry: InquiryDoc): string {
   let safe = value
@@ -152,6 +152,8 @@ async function runAnalysis(
 async function runProposalContent(
   executionId: mongoose.Types.ObjectId,
   analysis: Analysis,
+  pricing: ReturnType<typeof calculatePricing>,
+  timeline: ReturnType<typeof calculateTimeline>,
   options?: { previousContent?: ProposalContent; changeRequest?: string },
 ) {
   const changeRequest = options?.changeRequest?.trim();
@@ -163,10 +165,12 @@ async function runProposalContent(
   const result = await groqJson(proposalContentSchema, {
     system,
     schemaHint: proposalContentSchemaGuide,
-    maxCompletionTokens: 1600,
+    maxCompletionTokens: 2000,
     user: JSON.stringify({
       analysis: {
+        projectCategory: analysis.projectCategory,
         projectType: analysis.projectType,
+        complexity: analysis.complexity,
         objectives: analysis.businessObjectives,
         modules: analysis.modules,
         features: analysis.features,
@@ -175,6 +179,14 @@ async function runProposalContent(
         exclusions: analysis.exclusions,
         providedFacts: analysis.providedFacts,
         inferredFacts: analysis.inferredFacts,
+      },
+      commercialGuidance: {
+        currency: "INR (₹)",
+        clientBudgetInr: pricing.clientBudgetInr,
+        targetBuildRangeInr: { min: pricing.rangeMin, max: pricing.rangeMax },
+        budgetAligned: pricing.budgetAligned,
+        estimatedTimelineDays: timeline.estimatedDurationDays,
+        deploymentCostEstimateInrPerYear: pricing.deploymentEstimateInr,
       },
       ...(changeRequest
         ? { previousProposal: options?.previousContent ?? null, changeRequest }
@@ -228,7 +240,7 @@ async function runInitial(
     output: { pricing, timeline },
   });
 
-  const content = await runProposalContent(id, analysis);
+  const content = await runProposalContent(id, analysis, pricing, timeline);
   const html = renderProposalHtml({
     content,
     pricing,
@@ -285,10 +297,11 @@ async function runInitial(
     },
   );
   await appendEvent(id, "complete", `Proposal ${proposal._id.toString()} ${decision.decision}.`, decision);
-  await notifyAdmins(
-    `Deski ${inquiry.dataset || "production"} inquiry processed.\nDecision: ${decision.decision}\nReason: ${decision.reason}\nProposal: ${proposal._id.toString()}` +
-      (decision.decision === "publish" ? "" : `\nApprove in Telegram: /approve ${proposal._id.toString()}`),
-  );
+  const notification =
+    `Deski ${inquiry.dataset || "production"} inquiry processed.\nTitle: ${content.projectTitle}\nDecision: ${decision.decision}\nReason: ${decision.reason}\nProposal: ${proposal._id.toString()}` +
+    (decision.decision === "publish" ? "" : "\nTap a button below, or approve in the admin portal.");
+  if (decision.decision === "publish") await notifyAdmins(notification);
+  else await notifyAdminsWithProposal(proposal._id.toString(), notification);
   await notifyTelegramRequester(
     inquiry,
     decision.decision === "publish"
@@ -357,7 +370,7 @@ async function runRevision(
     output: { pricing, timeline },
   });
 
-  const content = await runProposalContent(id, analysis, {
+  const content = await runProposalContent(id, analysis, pricing, timeline, {
     previousContent: baseProposal.structuredContent,
     changeRequest: instructions,
   });
@@ -433,10 +446,11 @@ async function runRevision(
     },
   );
   await appendEvent(id, "complete", `Revised proposal ${proposal._id.toString()} ${decision.decision}.`, decision);
-  await notifyAdmins(
-    `Deski revision ready for proposal ${baseProposal._id.toString()}.\nChange request: ${instructions.slice(0, 300)}\nDecision: ${decision.decision}\nNew proposal: ${proposal._id.toString()}` +
-      (decision.decision === "publish" ? "" : `\nApprove in Telegram: /approve ${proposal._id.toString()}`),
-  );
+  const revisionNotification =
+    `Deski revision ready for proposal ${baseProposal._id.toString()}.\nTitle: ${content.projectTitle}\nChange request: ${instructions.slice(0, 300)}\nDecision: ${decision.decision}\nNew proposal: ${proposal._id.toString()}` +
+    (decision.decision === "publish" ? "" : "\nTap a button below, or approve in the admin portal.");
+  if (decision.decision === "publish") await notifyAdmins(revisionNotification);
+  else await notifyAdminsWithProposal(proposal._id.toString(), revisionNotification);
   await notifyTelegramRequester(
     inquiry,
     decision.decision === "publish"

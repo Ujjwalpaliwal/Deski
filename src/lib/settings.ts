@@ -8,52 +8,17 @@ import {
 export type { CategoryKey, Complexity, CompanySettings } from "@/lib/settings-defaults";
 export { DEFAULT_SETTINGS, SETTINGS_MIGRATION_VERSION } from "@/lib/settings-defaults";
 
-export async function getSettings(): Promise<CompanySettings> {
-  const unmigrated = {
-    key: "company",
-    $or: [
-      { migrationVersion: { $exists: false } },
-      { migrationVersion: { $lt: SETTINGS_MIGRATION_VERSION } },
-    ],
-  };
+type SettingsCache = {
+  migrated?: boolean;
+  value?: CompanySettings;
+  expiresAt?: number;
+};
 
-  // Rename old brand names only where they were left untouched.
-  await Settings.updateOne(
-    { "company.name": { $in: ["DealDesk AI", "DealDesk", "Now Deski", "NowDeski"] } },
-    { $set: { "company.name": "Deski" } },
-  );
-  await Settings.updateOne(
-    { ...unmigrated, "company.contactEmail": "proposals@dealdesk.example" },
-    { $set: { "company.contactEmail": "proposals@deski.example" } },
-  );
+const CACHE_TTL_MS = 30_000;
+const globalSettings = globalThis as typeof globalThis & { __deskiSettingsCache?: SettingsCache };
+const state = globalSettings.__deskiSettingsCache ??= {};
 
-  await Settings.updateOne(
-    unmigrated,
-    {
-      $set: {
-        "autonomy.mode": "autonomous",
-        migrationVersion: SETTINGS_MIGRATION_VERSION,
-      },
-    },
-  );
-
-  const doc = await Settings.findOneAndUpdate(
-    { key: "company" },
-    {
-      $setOnInsert: {
-        key: "company",
-        ...DEFAULT_SETTINGS,
-        migrationVersion: SETTINGS_MIGRATION_VERSION,
-      },
-    },
-    { upsert: true, new: true },
-  ).lean() as (Partial<CompanySettings> & {
-    telegramAuthCodeHash?: string;
-    telegramAuthCodeGeneratedAt?: Date;
-    telegramAuthCodeExpiresAt?: Date;
-  }) | null;
-
-  // Never expose generated auth codes, even as hashes, through the settings UI.
+function mergeDefaults(doc: Record<string, unknown> | null): CompanySettings {
   const stored = { ...(doc || {}) } as Partial<CompanySettings> & {
     _id?: unknown;
     key?: string;
@@ -95,14 +60,92 @@ export async function getSettings(): Promise<CompanySettings> {
   };
 }
 
+async function runOneTimeMigration() {
+  if (state.migrated) return;
+  const unmigrated = {
+    key: "company",
+    $or: [
+      { migrationVersion: { $exists: false } },
+      { migrationVersion: { $lt: SETTINGS_MIGRATION_VERSION } },
+    ],
+  };
+
+  await Settings.updateOne(
+    { "company.name": { $in: ["DealDesk AI", "DealDesk", "Now Deski", "NowDeski"] } },
+    { $set: { "company.name": "deski" } },
+  );
+  await Settings.updateOne(
+    { ...unmigrated, "company.contactEmail": { $in: ["proposals@dealdesk.example", "proposals@deski.example"] } },
+    { $set: { "company.contactEmail": "ujjwalpaliwal35@gmail.com" } },
+  );
+  await Settings.updateOne(
+    { ...unmigrated, "company.name": { $in: ["DealDesk AI", "DealDesk", "Now Deski", "NowDeski", "Deski"] } },
+    { $set: { "company.name": "deski" } },
+  );
+  await Settings.updateOne(
+    unmigrated,
+    {
+      $set: {
+        "autonomy.mode": "autonomous",
+        "pricing.companyMinimum": DEFAULT_SETTINGS.pricing.companyMinimum,
+        "pricing.categories": DEFAULT_SETTINGS.pricing.categories,
+        "pricing.complexityMultipliers": DEFAULT_SETTINGS.pricing.complexityMultipliers,
+        terms: DEFAULT_SETTINGS.terms,
+        migrationVersion: SETTINGS_MIGRATION_VERSION,
+      },
+    },
+  );
+  state.migrated = true;
+}
+
+export function invalidateSettingsCache() {
+  state.value = undefined;
+  state.expiresAt = 0;
+}
+
+export async function getSettings(options?: { fresh?: boolean }): Promise<CompanySettings> {
+  if (!options?.fresh && state.value && state.expiresAt && state.expiresAt > Date.now()) {
+    return state.value;
+  }
+
+  await runOneTimeMigration();
+
+  let doc = await Settings.findOne({ key: "company" })
+    .select("-telegramAuthCodeHash -telegramAuthCodeGeneratedAt -telegramAuthCodeExpiresAt")
+    .lean() as Record<string, unknown> | null;
+
+  if (!doc) {
+    doc = await Settings.findOneAndUpdate(
+      { key: "company" },
+      {
+        $setOnInsert: {
+          key: "company",
+          ...DEFAULT_SETTINGS,
+          migrationVersion: SETTINGS_MIGRATION_VERSION,
+        },
+      },
+      { upsert: true, new: true },
+    ).lean() as Record<string, unknown> | null;
+  }
+
+  const merged = mergeDefaults(doc);
+  state.value = merged;
+  state.expiresAt = Date.now() + CACHE_TTL_MS;
+  return merged;
+}
+
 export async function updateSettings(patch: Partial<CompanySettings>): Promise<CompanySettings> {
   await Settings.updateOne(
     { key: "company" },
     {
-      $set: patch,
-      $setOnInsert: { key: "company", migrationVersion: SETTINGS_MIGRATION_VERSION },
+      $set: {
+        ...patch,
+        migrationVersion: SETTINGS_MIGRATION_VERSION,
+      },
+      $setOnInsert: { key: "company" },
     },
     { upsert: true },
   );
-  return getSettings();
+  invalidateSettingsCache();
+  return getSettings({ fresh: true });
 }

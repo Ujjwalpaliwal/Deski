@@ -14,8 +14,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!proposal) return NextResponse.json({ error: "Not found." }, { status: 404 });
   proposal.publicationStatus = "rejected";
   proposal.decision = { ...(proposal.decision as object || {}), adminReason: body.reason || "Rejected for revision" };
-  await proposal.save();
-  await Inquiry.updateOne({ _id: proposal.inquiryId }, { status: "revision_requested" });
-  await AuditEvent.create({ actor: "admin", action: "reject_proposal", target: id, data: body });
+  await Promise.all([
+    proposal.save(),
+    Inquiry.updateOne({ _id: proposal.inquiryId }, { status: "revision_requested" }),
+    AuditEvent.create({ actor: "admin", action: "reject_proposal", target: id, data: body }),
+  ]);
   return NextResponse.json({ ok: true });
 }

@@ -73,6 +73,46 @@ export async function verifyTelegramAuthCode(code: string): Promise<boolean> {
   return envCode ? safeEqual(sha256(provided), sha256(envCode)) : false;
 }
 
+// Verify and consume a dashboard code in one atomic step. Two simultaneous
+// redemptions cannot both succeed because only one update can match the hash.
+export async function consumeTelegramAuthCode(code: string): Promise<boolean> {
+  const provided = code.trim();
+  if (!provided) return false;
+  const hash = sha256(provided);
+
+  const doc = await Settings.findOne({ key: "company" })
+    .select("telegramAuthCodeHash telegramAuthCodeExpiresAt")
+    .lean() as AuthCodeDoc | null;
+
+  if (doc?.telegramAuthCodeHash) {
+    if (isExpired(doc.telegramAuthCodeExpiresAt)) return false;
+    if (!safeEqual(hash, doc.telegramAuthCodeHash)) return false;
+    const consumed = await Settings.findOneAndUpdate(
+      {
+        key: "company",
+        telegramAuthCodeHash: hash,
+        $or: [
+          { telegramAuthCodeExpiresAt: { $exists: false } },
+          { telegramAuthCodeExpiresAt: null },
+          { telegramAuthCodeExpiresAt: { $gt: new Date() } },
+        ],
+      },
+      {
+        $unset: {
+          telegramAuthCodeHash: "",
+          telegramAuthCodeGeneratedAt: "",
+          telegramAuthCodeExpiresAt: "",
+        },
+      },
+    ).lean();
+    return Boolean(consumed);
+  }
+
+  // Optional legacy env fallback. It has no stored record to consume.
+  const envCode = process.env.TELEGRAM_AUTH_CODE;
+  return envCode ? safeEqual(provided, envCode) : false;
+}
+
 export async function clearTelegramAuthCode() {
   await Settings.updateOne(
     { key: "company" },

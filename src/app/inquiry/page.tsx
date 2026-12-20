@@ -20,7 +20,7 @@ export default function InquiryPage() {
           <strong>Follow every step</strong>
           <p>Your private link shows the status saved by the system.</p>
         </div>
-        <p className="aside-foot">Deski · Clear plans start here.</p>
+        <p className="aside-foot">deski · <a href="mailto:ujjwalpaliwal35@gmail.com">ujjwalpaliwal35@gmail.com</a></p>
       </aside>
 
       <section className="form-main">

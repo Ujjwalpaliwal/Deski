@@ -29,13 +29,16 @@ const editSchema = z.object({
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   if (!adminFromRequest(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await context.params;
-  const parsed = editSchema.safeParse(await request.json());
+  if (!mongoose.Types.ObjectId.isValid(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  const parsed = editSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid proposal content." }, { status: 400 });
   await connectDb();
   const proposal = await Proposal.findById(id);
   if (!proposal) return NextResponse.json({ error: "Not found." }, { status: 404 });
-  const inquiry = await Inquiry.findById(proposal.inquiryId).lean() as { clientName?: string; clientEmail?: string; companyName?: string } | null;
-  const settings = await getSettings();
+  const [inquiry, settings] = await Promise.all([
+    Inquiry.findById(proposal.inquiryId).select("clientName clientEmail companyName").lean() as Promise<{ clientName?: string; clientEmail?: string; companyName?: string } | null>,
+    getSettings(),
+  ]);
   proposal.structuredContent = parsed.data.structuredContent;
   proposal.html = renderProposalHtml({
     content: parsed.data.structuredContent,
@@ -47,5 +50,43 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   });
   await proposal.save();
   await AuditEvent.create({ actor: "admin", action: "edit_proposal", target: id });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, html: proposal.html });
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  if (!adminFromRequest(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await context.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  await connectDb();
+  const proposal = await Proposal.findByIdAndDelete(id).lean() as { _id: unknown; inquiryId?: unknown } | null;
+  if (!proposal) return NextResponse.json({ error: "Not found." }, { status: 404 });
+
+  if (proposal.inquiryId) {
+    const remaining = await Proposal.findOne({ inquiryId: proposal.inquiryId, publicationStatus: "published" })
+      .sort({ version: -1 })
+      .select("_id")
+      .lean() as { _id: unknown } | null;
+
+    if (remaining) {
+      await Inquiry.updateOne(
+        { _id: proposal.inquiryId, publishedProposalId: proposal._id },
+        { $set: { publishedProposalId: remaining._id, status: "published" } },
+      );
+    } else {
+      const anyLeft = await Proposal.findOne({ inquiryId: proposal.inquiryId })
+        .sort({ version: -1 })
+        .select("publicationStatus")
+        .lean() as { publicationStatus?: string } | null;
+      await Inquiry.updateOne(
+        { _id: proposal.inquiryId, publishedProposalId: proposal._id },
+        {
+          $unset: { publishedProposalId: "" },
+          $set: { status: anyLeft?.publicationStatus === "pending_review" ? "awaiting_review" : "submitted" },
+        },
+      );
+    }
+  }
+
+  await AuditEvent.create({ actor: "admin", action: "delete_proposal", target: id });
+  return NextResponse.json({ ok: true, deletedId: id });
 }

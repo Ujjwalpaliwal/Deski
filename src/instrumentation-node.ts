@@ -1,4 +1,6 @@
 import { recoverStuckExecutions } from "./lib/ai/orchestrator";
+export { startTelegramPolling } from "./lib/telegram/polling";
+
 
 const DEFAULT_RECOVERY_INTERVAL_MS = 5 * 60 * 1000;
 

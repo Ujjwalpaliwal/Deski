@@ -74,8 +74,18 @@ export async function renderProposalPdf(input: {
   heading("Scope");
   write(input.content.scopeSummary);
   heading("Pricing");
-  write(`Indicative range: INR ${input.pricing.rangeMin} - ${input.pricing.rangeMax}`);
+  write(`Indicative range: INR ${input.pricing.rangeMin.toLocaleString("en-IN")} - ${input.pricing.rangeMax.toLocaleString("en-IN")}`);
   write(input.pricing.explanation);
+  if (input.content.costBreakdown?.length) {
+    input.content.costBreakdown.forEach((row) => write(`• ${row.item}: ${row.estimateInr}${row.note ? ` (${row.note})` : ""}`));
+  }
+  if (input.content.deploymentNotes?.length || input.pricing.deploymentEstimateInr) {
+    heading("Deployment & Hosting");
+    if (input.pricing.deploymentEstimateInr) {
+      write(`Typical recurring cost: INR ${input.pricing.deploymentEstimateInr.min} - ${input.pricing.deploymentEstimateInr.max}/year. ${input.pricing.deploymentEstimateInr.note}`);
+    }
+    (input.content.deploymentNotes || []).forEach((item) => write(`• ${item}`));
+  }
   heading("Timeline");
   write(`Estimated duration: ${input.timeline.estimatedDurationDays} days. Recommended completion: ${input.timeline.recommendedCompletion}.`);
   heading("Deliverables");

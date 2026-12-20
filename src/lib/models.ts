@@ -28,6 +28,9 @@ const InquirySchema = new Schema(
   },
   { timestamps: true },
 );
+InquirySchema.index({ createdAt: -1 });
+InquirySchema.index({ status: 1, createdAt: -1 });
+InquirySchema.index({ clientEmail: 1, createdAt: -1 });
 
 const StageSchema = new Schema(
   {
@@ -85,6 +88,9 @@ const ExecutionSchema = new Schema(
   },
   { timestamps: true },
 );
+ExecutionSchema.index({ createdAt: -1 });
+ExecutionSchema.index({ executionStatus: 1, createdAt: -1 });
+ExecutionSchema.index({ inquiryId: 1, createdAt: -1 });
 
 const ProposalSchema = new Schema(
   {
@@ -105,6 +111,9 @@ const ProposalSchema = new Schema(
   },
   { timestamps: true },
 );
+ProposalSchema.index({ createdAt: -1 });
+ProposalSchema.index({ publicationStatus: 1, createdAt: -1 });
+ProposalSchema.index({ inquiryId: 1, version: -1 });
 
 const SettingsSchema = new Schema(
   {
@@ -150,6 +159,40 @@ const AuditSchema = new Schema(
   { timestamps: true },
 );
 
+const TelegramConversationSchema = new Schema(
+  {
+    telegramUserId: { type: String, required: true, unique: true, index: true },
+    chatId: { type: String, required: true },
+    proposalId: { type: Schema.Types.ObjectId, ref: "Proposal", required: true },
+    proposalVersion: Number,
+    state: { type: String, enum: ["awaiting_revision_instructions"], default: "awaiting_revision_instructions" },
+    expiresAt: { type: Date, required: true },
+  },
+  { timestamps: true },
+);
+TelegramConversationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const TelegramUpdateSchema = new Schema(
+  {
+    updateId: { type: String, required: true, unique: true },
+    status: { type: String, enum: ["processing", "completed"], default: "processing", index: true },
+    claimedAt: Date,
+    completedAt: Date,
+  },
+  { timestamps: true },
+);
+TelegramUpdateSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 });
+
+const ClientAccountSchema = new Schema(
+  {
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    passwordHash: { type: String, required: true },
+    name: String,
+    lastLoginAt: Date,
+  },
+  { timestamps: true },
+);
+
 // Mongoose schema inference is intentionally dynamic for these evolving collections.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const Inquiry = (mongoose.models.Inquiry ?? mongoose.model("Inquiry", InquirySchema)) as mongoose.Model<any>;
@@ -163,3 +206,9 @@ export const Settings = (mongoose.models.Settings ?? mongoose.model("Settings", 
 export const TelegramAdmin = (mongoose.models.TelegramAdmin ?? mongoose.model("TelegramAdmin", TelegramAdminSchema)) as mongoose.Model<any>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const AuditEvent = (mongoose.models.AuditEvent ?? mongoose.model("AuditEvent", AuditSchema)) as mongoose.Model<any>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const TelegramConversation = (mongoose.models.TelegramConversation ?? mongoose.model("TelegramConversation", TelegramConversationSchema)) as mongoose.Model<any>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const TelegramProcessedUpdate = (mongoose.models.TelegramUpdate ?? mongoose.model("TelegramUpdate", TelegramUpdateSchema)) as mongoose.Model<any>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const ClientAccount = (mongoose.models.ClientAccount ?? mongoose.model("ClientAccount", ClientAccountSchema)) as mongoose.Model<any>;

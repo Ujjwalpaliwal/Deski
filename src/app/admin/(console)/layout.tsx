@@ -25,16 +25,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <div className="admin-shell">
       <aside className="side">
-        <div><DeskiLogo href="/admin/dashboard" compact /></div>
+        <div><DeskiLogo href="/admin/dashboard" compact tone="dark" /></div>
         <p className="side-label">Operations</p>
-        <nav>
+        <nav aria-label="Admin navigation">
           {links.map(([href, label]) => (
-            <Link key={href} href={href} className={path.startsWith(href) ? "active" : ""}>
+            <Link key={href} href={href} prefetch className={path.startsWith(href) ? "active" : ""}>
               {label}
             </Link>
           ))}
         </nav>
-        <div className="side-foot">Deski<br />Inquiry operations console</div>
+        <div className="side-foot">deski<br />Inquiry operations console</div>
         <button className="side-signout" onClick={() => void logout()}>Sign out →</button>
       </aside>
       <main className="main">{children}</main>

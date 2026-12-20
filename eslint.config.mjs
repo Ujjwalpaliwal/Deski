@@ -7,7 +7,7 @@ const compat = new FlatCompat({
 });
 
 const config = [
-  { ignores: [".next/**", "out/**", "build/**", "node_modules/**", "next-env.d.ts"] },
+  { ignores: [".next/**", "out/**", "build/**", "node_modules/**", "next-env.d.ts", ".tmp-shots/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 ];
 

@@ -50,8 +50,9 @@ export function renderProposalHtml(input: {
     .cover { position:relative; overflow:hidden; padding:54px 60px 46px; background:radial-gradient(circle at 88% 12%,rgba(217,242,122,.24),transparent 34%),linear-gradient(135deg,#0d3527,#123f30 55%,#0a261d); color:#fff; }
     .cover:after { content:""; position:absolute; width:300px; height:300px; right:-120px; bottom:-190px; border:1px solid rgba(217,242,122,.35); border-radius:50%; box-shadow:0 0 0 42px rgba(217,242,122,.05),0 0 0 84px rgba(217,242,122,.04); }
     .brand-row { display:flex; align-items:center; justify-content:space-between; gap:20px; position:relative; z-index:1; }
-    .brand { font-size:21px; font-weight:780; letter-spacing:-.06em; }
-    .brand i { display:inline-block; width:7px; height:15px; margin-left:2px; border-radius:2px; background:var(--lime); transform:skew(-12deg); }
+    .brand { display:inline-flex; align-items:baseline; font-size:24px; font-weight:800; letter-spacing:-.055em; line-height:1; color:#f4fbf6; }
+    .brand .brand-i { position:relative; display:inline-block; line-height:1; color:#f4fbf6; }
+    .brand .brand-star { position:absolute; left:50%; top:-0.14em; width:0.46em; height:0.46em; transform:translateX(-50%); color:var(--lime); }
     .kind { padding:7px 12px; border:1px solid rgba(255,255,255,.28); border-radius:999px; font-size:9px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:#e7f7ec; }
     .cover h1 { position:relative; z-index:1; max-width:680px; margin:44px 0 14px; font-size:38px; line-height:1.08; letter-spacing:-.045em; color:#fff; }
     .cover .lede { position:relative; z-index:1; max-width:640px; margin:0; color:#bcd5c7; font-size:14px; line-height:1.7; }
@@ -99,7 +100,11 @@ export function renderProposalHtml(input: {
   <article class="page">
     <header class="cover">
       <div class="brand-row">
-        <div class="brand">${escapeHtml(company)}<i></i></div>
+        <div class="brand">${
+          /^deski$/i.test(company.trim())
+            ? `desk<span class="brand-i">ı<svg class="brand-star" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.2c.55 6.05 4.75 10.25 10.8 10.8-6.05.55-10.25 4.75-10.8 10.8-.55-6.05-4.75-10.25-10.8-10.8C7.25 11.45 11.45 7.25 12 1.2Z"/></svg></span>`
+            : `${escapeHtml(company)}`
+        }</div>
         <div class="kind">Project proposal</div>
       </div>
       <h1>${escapeHtml(content.projectTitle)}</h1>
@@ -147,13 +152,40 @@ export function renderProposalHtml(input: {
         <h2>Investment</h2>
         <div class="grid">
           <div class="callout">
-            <span>Indicative range</span>
+            <span>Indicative build range</span>
             <b>${escapeHtml(range)}</b>
-            <p>${escapeHtml(pricing.currency)} · based on configured company rules</p>
+            <p>${escapeHtml(pricing.currency)}${pricing.clientBudgetInr ? ` · client budget ₹${pricing.clientBudgetInr.toLocaleString("en-IN")}` : ""}</p>
           </div>
           <div class="card"><p>${escapeHtml(pricing.explanation)}</p></div>
         </div>
+        ${(content.costBreakdown || []).length ? `
+          <div class="card" style="margin-top:14px;padding:12px 18px;">
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+              <thead>
+                <tr style="border-bottom:1px solid var(--line);color:var(--muted);text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.08em;">
+                  <th style="padding:8px 4px;">Item</th>
+                  <th style="padding:8px 4px;">Estimate (INR)</th>
+                  <th style="padding:8px 4px;">Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(content.costBreakdown || []).map((row) => `
+                  <tr style="border-bottom:1px solid var(--line);">
+                    <td style="padding:9px 4px;font-weight:600;color:var(--ink);">${escapeHtml(row.item)}</td>
+                    <td style="padding:9px 4px;white-space:nowrap;color:var(--green);font-weight:700;">${escapeHtml(row.estimateInr)}</td>
+                    <td style="padding:9px 4px;color:var(--muted);">${escapeHtml(row.note || "")}</td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>` : ""}
       </section>
+
+      ${(content.deploymentNotes || []).length || pricing.deploymentEstimateInr ? `
+      <section>
+        <h2>Deployment &amp; Hosting</h2>
+        ${pricing.deploymentEstimateInr ? `<p class="prose"><strong>Typical recurring cost:</strong> ₹${pricing.deploymentEstimateInr.min.toLocaleString("en-IN")} – ₹${pricing.deploymentEstimateInr.max.toLocaleString("en-IN")}/year. ${escapeHtml(pricing.deploymentEstimateInr.note)}</p>` : ""}
+        ${(content.deploymentNotes || []).length ? `<ul>${list(content.deploymentNotes || [])}</ul>` : ""}
+      </section>` : ""}
 
       <section>
         <h2>Delivery</h2>

@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { DeskiLogo } from "@/components/deski-logo";
 
 export default function NotFound() {
   return (
     <main className="state-shell">
       <div className="state-card">
+        <div style={{ marginBottom: 20 }}><DeskiLogo compact /></div>
         <span className="state-code">404</span>
         <p className="eyebrow">Page not found</p>
         <h1>This page isn’t here.</h1>
